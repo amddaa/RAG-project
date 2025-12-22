@@ -17,8 +17,14 @@ A minimal, offline-friendly RAG application using a local FAISS index and Ollama
 
 ## Setup
 ```bash
+# macOS/Linux
 python -m venv .venv
 source .venv/bin/activate
+pip install -r requirements.txt
+
+# Windows PowerShell
+python -m venv .venv   # make sure the `.venv` directory argument is present
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
