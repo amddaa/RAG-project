@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ title }}</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 2rem; line-height: 1.6; }
+    header { margin-bottom: 1.5rem; }
+    h1 { font-size: 1.8rem; margin-bottom: 0.5rem; }
+    section { margin-bottom: 1.25rem; }
+    .badge { display: inline-block; padding: 0.25rem 0.5rem; background: #eef2ff; color: #111827; border-radius: 6px; font-size: 0.85rem; }
+    .panel { border: 1px solid #e5e7eb; border-radius: 8px; padding: 1rem; background: #fafafa; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="badge">RAG Demo Proposal</div>
+    <h1>{{ title }}</h1>
+  </header>
+  <section class="panel">
+    {{ body | safe }}
+  </section>
+</body>
+</html>
