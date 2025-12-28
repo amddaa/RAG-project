@@ -1,7 +1,7 @@
-"""Retrieval utilities for the RAG MVP."""
 from __future__ import annotations
 
 import os
+from functools import lru_cache
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -19,112 +19,85 @@ class RetrievalError(RuntimeError):
     """Raised when required retrieval assets are missing or invalid."""
 
 
-class Retriever:
-    def __init__(
-        self,
-        faiss_path: str | Path | None = None,
-        npz_path: str | Path = DEFAULT_NPZ_PATH,
-        top_k: int = DEFAULT_TOP_K,
-        embedding_model: str = DEFAULT_EMBEDDING_MODEL,
-    ) -> None:
-        self.faiss_path = Path(
-            faiss_path or os.environ.get("FAISS_INDEX_PATH", DEFAULT_FAISS_PATH)
+def _resolve_faiss_path(path: str | None) -> Path:
+    return Path(path or os.environ.get("FAISS_INDEX_PATH", DEFAULT_FAISS_PATH))
+
+
+@lru_cache(maxsize=1)
+def _load_embedder(model_name: str) -> SentenceTransformer:
+    return SentenceTransformer(model_name)
+
+
+@lru_cache(maxsize=1)
+def _load_index(path: str) -> faiss.Index:
+    faiss_path = Path(path)
+    if not faiss_path.exists():
+        raise RetrievalError(
+            f"FAISS index not found at {faiss_path}. Set FAISS_INDEX_PATH or place the file in the working directory."
         )
-        self.npz_path = Path(npz_path)
-        self.top_k = top_k
-        self.embedding_model_name = embedding_model
-
-        self._index = None
-        self._texts: List[str] | None = None
-        self._sources: List[str] | None = None
-        self._embedder: SentenceTransformer | None = None
-
-    def _load_npz(self) -> Tuple[List[str], List[str]]:
-        if not self.npz_path.exists():
-            raise RetrievalError(
-                f"Missing NPZ mapping file: {self.npz_path}. Ensure it is present in the working directory."
-            )
-        data = np.load(self.npz_path, allow_pickle=True)
-        keys = set(data.files)
-        # Try common key names
-        text_key_candidates = [
-            "texts",
-            "chunks",
-            "text",
-        ]
-        source_key_candidates = ["sources", "source_paths", "source", "paths"]
-
-        text_key = next((k for k in text_key_candidates if k in keys), None)
-        source_key = next((k for k in source_key_candidates if k in keys), None)
-
-        if text_key is None or source_key is None:
-            raise RetrievalError(
-                f"NPZ file keys not recognized. Found keys: {sorted(keys)}."
-            )
-
-        texts = data[text_key].tolist()
-        sources = data[source_key].tolist()
-        if len(texts) != len(sources):
-            raise RetrievalError(
-                "Mismatch between number of texts and sources in NPZ mapping."
-            )
-        return texts, sources
-
-    def _load_index(self) -> faiss.Index:
-        if not self.faiss_path.exists():
-            raise RetrievalError(
-                f"FAISS index not found at {self.faiss_path}. Set FAISS_INDEX_PATH or place the file in the working directory."
-            )
-        index = faiss.read_index(str(self.faiss_path))
-        return index
-
-    def _load_embedder(self) -> SentenceTransformer:
-        if self._embedder is None:
-            self._embedder = SentenceTransformer(self.embedding_model_name)
-        return self._embedder
-
-    def ensure_assets(self) -> None:
-        """Load index and mapping into memory."""
-        if self._index is None:
-            self._index = self._load_index()
-        if self._texts is None or self._sources is None:
-            self._texts, self._sources = self._load_npz()
-        if len(self._texts) != self._index.ntotal:
-            raise RetrievalError(
-                "FAISS index size does not match NPZ mappings. Rebuild or verify files."
-            )
-
-    def embed_query(self, query: str) -> np.ndarray:
-        embedder = self._load_embedder()
-        embedding = embedder.encode([query], convert_to_numpy=True)[0].astype("float32")
-        return embedding
-
-    def search(self, query: str, top_k: int | None = None) -> List[Dict[str, object]]:
-        self.ensure_assets()
-        k = top_k or self.top_k
-        query_vec = self.embed_query(query)
-        distances, indices = self._index.search(np.array([query_vec]), k)
-
-        results = []
-        for rank, (idx, dist) in enumerate(zip(indices[0], distances[0]), start=1):
-            if idx == -1:
-                continue
-            text = self._texts[idx]
-            source = self._sources[idx]
-            results.append(
-                {
-                    "rank": rank,
-                    "index": int(idx),
-                    "distance": float(dist),
-                    "text": text,
-                    "source": source,
-                }
-            )
-        return results
+    return faiss.read_index(str(faiss_path))
 
 
-def get_default_retriever() -> Retriever:
-    return Retriever()
+@lru_cache(maxsize=1)
+def _load_npz(path: str) -> Tuple[List[str], List[str]]:
+    npz_path = Path(path)
+    if not npz_path.exists():
+        raise RetrievalError(
+            f"Missing NPZ mapping file: {npz_path}. Ensure it is present in the working directory."
+        )
+    data = np.load(npz_path, allow_pickle=True)
+    keys = set(data.files)
+    text_key = "texts" if "texts" in keys else None
+    source_key = "sources" if "sources" in keys else None
+    if text_key is None or source_key is None:
+        raise RetrievalError(
+            f"NPZ file keys not recognized. Found keys: {sorted(keys)}."
+        )
+    texts = data[text_key].tolist()
+    sources = data[source_key].tolist()
+    if len(texts) != len(sources):
+        raise RetrievalError(
+            "Mismatch between number of texts and sources in NPZ mapping."
+        )
+    return texts, sources
 
 
-__all__ = ["Retriever", "RetrievalError", "get_default_retriever"]
+def embed_query(query: str, model_name: str = DEFAULT_EMBEDDING_MODEL) -> np.ndarray:
+    embedder = _load_embedder(model_name)
+    embedding = embedder.encode([query], convert_to_numpy=True)[0].astype("float32")
+    return embedding
+
+
+def search(
+    query: str,
+    top_k: int = DEFAULT_TOP_K,
+    faiss_path: str | None = None,
+    npz_path: str = DEFAULT_NPZ_PATH,
+    embedding_model: str = DEFAULT_EMBEDDING_MODEL,
+) -> List[Dict[str, object]]:
+    faiss_path_resolved = _resolve_faiss_path(faiss_path)
+    index = _load_index(str(faiss_path_resolved))
+    texts, sources = _load_npz(str(npz_path))
+    if len(texts) != index.ntotal:
+        raise RetrievalError(
+            "FAISS index size does not match NPZ mappings. Rebuild or verify files."
+        )
+    query_vec = embed_query(query, model_name=embedding_model)
+    distances, indices = index.search(np.array([query_vec]), top_k)
+    results: List[Dict[str, object]] = []
+    for rank, (idx, dist) in enumerate(zip(indices[0], distances[0]), start=1):
+        if idx == -1:
+            continue
+        results.append(
+            {
+                "rank": rank,
+                "index": int(idx),
+                "distance": float(dist),
+                "text": texts[idx],
+                "source": sources[idx],
+            }
+        )
+    return results
+
+
+__all__ = ["search", "RetrievalError", "DEFAULT_TOP_K", "DEFAULT_FAISS_PATH"]

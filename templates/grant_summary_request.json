@@ -1,0 +1,70 @@
+{
+  "template_id": "grant_summary_request",
+  "title": "Grant Summary Request",
+  "description": "Template for a concise grant summary request with budget details.",
+  "required_fields": [
+    "project_title",
+    "requested_amount",
+    "short_description",
+    "detailed_use_of_funds",
+    "budget_items"
+  ],
+  "fields": {
+    "applicant_name": {
+      "label": "Applicant name",
+      "required": false,
+      "question": "What is the applicant name (optional)?"
+    },
+    "organization": {
+      "label": "Organization",
+      "required": false,
+      "question": "What organization is submitting this request (optional)?"
+    },
+    "project_title": {
+      "label": "Project title",
+      "required": true,
+      "question": "What is the project title?"
+    },
+    "requested_amount": {
+      "label": "Requested amount",
+      "required": true,
+      "question": "What total amount are you requesting (numeric, e.g., 25000)?",
+      "type": "number"
+    },
+    "short_description": {
+      "label": "Short description",
+      "required": true,
+      "question": "Provide a 1–2 sentence short description of the project."
+    },
+    "detailed_use_of_funds": {
+      "label": "Detailed use of funds",
+      "required": true,
+      "question": "Describe how the funds will be used (paragraphs or bullet points)."
+    },
+    "budget_items": {
+      "label": "Budget items",
+      "required": true,
+      "question": "List budget items as lines in the format: Item | Qty (optional) | Unit Cost (optional) | Total Cost. Example: Community workshops | 4 | 500 | 2000",
+      "type": "budget_items"
+    },
+    "timeline": {
+      "label": "Timeline",
+      "required": false,
+      "question": "Provide a brief timeline (optional)."
+    },
+    "location": {
+      "label": "Location",
+      "required": false,
+      "question": "Project location (optional)."
+    },
+    "contact_email": {
+      "label": "Contact email",
+      "required": false,
+      "question": "Contact email (optional)."
+    }
+  },
+  "constraints": {
+    "budget_total_matches_requested_amount": true,
+    "short_description_sentences_max": 2
+  }
+}

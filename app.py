@@ -1,114 +1,142 @@
+from __future__ import annotations
+
 import os
 from pathlib import Path
-from typing import List
+from typing import Any, Dict, List
 
 import streamlit as st
 
-from rag.llm import LLMError, DEFAULT_MODEL, stream_generate
-from rag.prompts import build_prompt
-from rag.render import render_proposal_html
-from rag.retriever import RetrievalError, Retriever, DEFAULT_TOP_K, DEFAULT_FAISS_PATH
+from graph.graph import run_graph
+from graph.nodes.intake_clarifier import (
+    missing_required_fields,
+    next_question,
+    normalize_answer,
+)
+from graph.nodes.template_selector import load_template
+from rag.retriever import DEFAULT_FAISS_PATH, RetrievalError
 
-st.set_page_config(page_title="Local RAG Demo", layout="wide")
-
-
-def load_retriever() -> Retriever:
-    @st.cache_resource(show_spinner=False)
-    def _loader() -> Retriever:
-        retriever = Retriever()
-        retriever.ensure_assets()
-        return retriever
-
-    return _loader()
+st.set_page_config(page_title="Grant Summary Wizard", layout="wide")
 
 
-def format_preview(text: str, length: int = 220) -> str:
-    return (text[:length] + "...") if len(text) > length else text
+def _init_state() -> None:
+    defaults = {
+        "started": False,
+        "idea": "",
+        "answers": {},
+        "next_question": None,
+        "current_field": None,
+        "ready": False,
+        "preview_text": None,
+        "pdf_path": None,
+        "sources": [],
+    }
+    for key, value in defaults.items():
+        if key not in st.session_state:
+            st.session_state[key] = value
 
 
-def build_context(chunks: List[dict], max_chars: int = 8000) -> List[str]:
-    gathered: List[str] = []
-    total = 0
-    for item in chunks:
-        snippet = item["text"].strip()
-        if not snippet:
-            continue
-        if total + len(snippet) > max_chars:
-            remaining = max_chars - total
-            snippet = snippet[:remaining]
-        gathered.append(snippet)
-        total += len(snippet)
-        if total >= max_chars:
-            break
-    return gathered
+def _reset_state() -> None:
+    for key in list(st.session_state.keys()):
+        del st.session_state[key]
+    _init_state()
+
+
+def _get_missing_and_question(template: Dict[str, Any]) -> None:
+    missing = missing_required_fields(template, st.session_state["answers"])
+    field, question = next_question(template, missing)
+    st.session_state["current_field"] = field
+    st.session_state["next_question"] = question
+    st.session_state["ready"] = len(missing) == 0
 
 
 def main() -> None:
-    st.title("Offline-ish RAG Demo")
-    st.write("Semantic retrieval over local FAISS with grounded generation via Ollama.")
+    _init_state()
+    st.title("Grant Summary Request Generator")
+    st.write("Agentic, template-driven grant summary drafting with local RAG via Ollama.")
 
-    # Sidebar configuration
     st.sidebar.header("Settings")
     faiss_path = os.environ.get("FAISS_INDEX_PATH", DEFAULT_FAISS_PATH)
     st.sidebar.markdown(f"**FAISS index path:** `{faiss_path}`")
-    model_name = os.environ.get("OLLAMA_MODEL", DEFAULT_MODEL)
+    model_name = os.environ.get("OLLAMA_MODEL", "llama3.1:8b")
     st.sidebar.markdown(f"**Ollama model:** `{model_name}`")
-    top_k = st.sidebar.slider("Top-k", min_value=3, max_value=12, value=DEFAULT_TOP_K)
 
-    query = st.text_area("Enter a topic or project idea", height=120)
-    mode = st.radio("Output mode", ["Generate section(s)", "Generate demo proposal"], index=0)
-    submit = st.button("Generate", type="primary")
+    template = load_template("grant_summary_request")
+    st.selectbox("Template", [template["title"]], disabled=True)
 
-    if submit:
-        if not query.strip():
-            st.warning("Please enter a topic or project idea.")
-            return
-        try:
-            retriever = load_retriever()
-            results = retriever.search(query, top_k=top_k)
-        except RetrievalError as exc:
-            st.error(str(exc))
-            return
+    st.session_state["idea"] = st.text_area(
+        "Project idea / topic",
+        value=st.session_state["idea"],
+        height=120,
+    )
 
-        if not results:
-            st.error("No results found in the FAISS index.")
-            return
+    col1, col2 = st.columns([1, 1])
+    with col1:
+        if st.button("Start", type="primary"):
+            if not st.session_state["idea"].strip():
+                st.warning("Please enter a project idea/topic to start.")
+            else:
+                st.session_state["started"] = True
+                _get_missing_and_question(template)
 
-        context_chunks = build_context(results)
-        prompt_mode = "sections" if mode == "Generate section(s)" else "proposal"
-        prompt = build_prompt(query, context_chunks, prompt_mode)
+    with col2:
+        if st.button("Reset"):
+            _reset_state()
+            st.rerun()
 
-        st.subheader("Generated Output")
-        output_placeholder = st.empty()
-        collected_tokens: List[str] = []
-        try:
-            for token in stream_generate(prompt, model=model_name):
-                collected_tokens.append(token)
-                output_placeholder.markdown("".join(collected_tokens))
-        except LLMError as exc:
-            st.error(str(exc))
-            return
+    if st.session_state["started"]:
+        st.subheader("Wizard")
+        if not st.session_state["ready"]:
+            st.write(st.session_state["next_question"])
+            answer = st.text_area("Your answer", height=100)
+            if st.button("Submit answer"):
+                field = st.session_state["current_field"]
+                if field:
+                    st.session_state["answers"][field] = normalize_answer(field, answer)
+                    _get_missing_and_question(template)
+                    st.rerun()
+        else:
+            st.success("All required fields collected. Generating draft...")
+            try:
+                result = run_graph(
+                    {
+                        "template_id": "grant_summary_request",
+                        "idea": st.session_state["idea"],
+                        "answers": st.session_state["answers"],
+                        "iteration": 0,
+                    }
+                )
+            except RetrievalError as exc:
+                st.error(str(exc))
+                return
+            except Exception as exc:  # noqa: BLE001
+                st.error(f"Generation failed: {exc}")
+                return
 
-        final_output = "".join(collected_tokens)
+            st.session_state["preview_text"] = result.get("preview_text")
+            st.session_state["pdf_path"] = result.get("pdf_path")
+            st.session_state["sources"] = result.get("sources", [])
 
-        if prompt_mode == "proposal":
-            html = render_proposal_html(final_output, title="Demo Proposal")
-            st.download_button(
-                "Download HTML",
-                data=html,
-                file_name="proposal.html",
-                mime="text/html",
-            )
-            with st.expander("HTML preview"):
-                st.components.v1.html(html, height=500, scrolling=True)
+    if st.session_state["preview_text"]:
+        st.subheader("Preview")
+        st.markdown(st.session_state["preview_text"])
 
+    if st.session_state["sources"]:
         st.subheader("Retrieved Sources")
-        for item in results:
-            source_name = Path(item["source"]).name
-            st.markdown(
-                f"**{item['rank']}. {source_name}** — distance: {item['distance']:.4f}"
-            )
-            st.caption(format_preview(str(item["text"])))
+        for source in st.session_state["sources"]:
+            st.markdown(f"- {source}")
+
+    if st.session_state["pdf_path"]:
+        pdf_path = Path(st.session_state["pdf_path"])
+        if pdf_path.exists():
+            with pdf_path.open("rb") as handle:
+                st.download_button(
+                    "Download PDF",
+                    data=handle,
+                    file_name=pdf_path.name,
+                    mime="application/pdf",
+                )
+        else:
+            st.warning("PDF file not found. Try regenerating.")
 
 
 if __name__ == "__main__":

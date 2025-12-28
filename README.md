@@ -1,75 +1,65 @@
-# Local RAG Demo
+# Grant Summary Request Generator (Local RAG)
 
-A minimal, offline-friendly RAG application using a local FAISS index and Ollama for grounded generation.
+This project is a local-only, agentic grant application generator. It uses:
 
-## Repository contents
-- `kg_texts_sources.faiss` – FAISS index (IndexFlatL2, 384-dim embeddings from `sentence-transformers/all-MiniLM-L6-v2`).
-- `kg_texts_sources.npz` – mapping of chunk texts and their source file paths (`texts`, `sources`).
-- `kg_texts_sources.ipynb` – notebook that created the index and mapping.
-- `app.py` – Streamlit UI entrypoint.
-- `rag/` – retrieval, LLM client, prompts, and HTML rendering helpers.
-- `templates/proposal.html` – simple HTML template for demo proposals.
+- **FAISS + NPZ** for retrieval (`kg_texts_sources.faiss`, `kg_texts_sources.npz`)
+- **Ollama** for local LLM generation
+- **LangGraph** for the multi-step workflow
+- **Streamlit** for the interactive wizard UI
+- **ReportLab** for PDF output
 
-## Prerequisites
-- Python 3.11+
-- [Ollama](https://ollama.com/) installed and running locally (`ollama serve`).
-- FAISS index file available locally (default: `kg_texts_sources.faiss` in the project root).
+## 1) Setup (Windows PowerShell)
 
-## Setup
-```bash
-# macOS/Linux
+```powershell
+# From the repo root
 python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-
-# Windows PowerShell
-python -m venv .venv   # make sure the `.venv` directory argument is present
 .\.venv\Scripts\Activate.ps1
+
 pip install -r requirements.txt
 ```
 
-### Ollama setup
-```bash
-# Install Ollama (see https://ollama.com/download)
-ollama serve
+## 2) Install Ollama + Pull Model
 
-# Pull the default model
+1. Download and install Ollama: https://ollama.com/
+2. Start Ollama (it should listen on `http://localhost:11434`).
+3. Pull the default model:
+
+```powershell
 ollama pull llama3.1:8b
 ```
 
-If you want to try another model, set `OLLAMA_MODEL`, e.g. `export OLLAMA_MODEL=llama3.2:3b`.
+> Optional: override the model with `OLLAMA_MODEL`.
 
-## Running the app
-```bash
-# Activate your environment first
+## 3) Run Streamlit
+
+```powershell
 streamlit run app.py
 ```
-Open the Streamlit URL shown in the terminal.
 
-### Environment configuration
-- `FAISS_INDEX_PATH` (optional): path to the FAISS index file. Default: `kg_texts_sources.faiss` in the repo root.
-- `OLLAMA_MODEL` (optional): Ollama model name. Default: `llama3.1:8b`.
-- `OLLAMA_URL` (optional): override Ollama HTTP endpoint (defaults to `http://localhost:11434/api/generate`).
+> Optional: override the FAISS index path with `FAISS_INDEX_PATH` if your `.faiss` file lives elsewhere.
 
-The app fails fast with a clear error if the FAISS index or NPZ mapping file is missing.
+## 4) Demo Script (Suggested Inputs)
 
-## How it works
-1. **Retrieval**: the `Retriever` loads `kg_texts_sources.faiss` (IndexFlatL2 built with `sentence-transformers/all-MiniLM-L6-v2` embeddings) and the chunk/source mapping from `kg_texts_sources.npz`. Top-k similarity search (default `k=8`) returns chunks with distances and source names.
-2. **Prompting**: the query plus trimmed context (~8000 characters max) build a grounded prompt that instructs the model to use only provided context and list missing info.
-3. **Generation**: the prompt is sent to Ollama (default model `llama3.1:8b`) with low temperature for faithful responses. Streaming tokens are rendered live in the UI.
-4. **Attribution**: retrieved chunks are listed with rank, basename of the source file, distance, and a short preview. Proposal outputs can be downloaded as HTML rendered from `templates/proposal.html`.
+1. **Project idea / topic**: “Workforce training for rural healthcare assistants.”
+2. Start the wizard and answer the questions. Example answers:
+   - Project title: “Rural Healthcare Assistant Training Program”
+   - Requested amount: `25000`
+   - Short description: “Train 40 rural healthcare assistants in digital recordkeeping and patient communication.”
+   - Detailed use of funds: “Fund curriculum development, instructor time, and equipment for 4 weekend workshops.”
+   - Budget items (copy/paste lines):
+     ```
+     Curriculum development | 1 | 5000 | 5000
+     Instructor time | 4 | 2000 | 8000
+     Training equipment | 1 | 7000 | 7000
+     Workshop logistics | 4 | 1250 | 5000
+     ```
+3. After all required fields are collected, the app will:
+   - retrieve supporting evidence from FAISS
+   - draft a structured grant summary
+   - validate the draft and budget
+   - generate a PDF in `outputs/`
 
-## Optional embeddings note
-The index was built with `sentence-transformers/all-MiniLM-L6-v2` (384-d vectors). Switching to another embedding model (e.g., Ollama `nomic-embed-text`) would require **rebuilding the FAISS index** to maintain alignment.
+## Notes
 
-## Troubleshooting
-- **Missing FAISS file**: set `FAISS_INDEX_PATH` to the location of `kg_texts_sources.faiss` or copy it into the project root.
-- **Mismatch between index and NPZ**: ensure both files come from the same build; otherwise rebuild using the notebook logic.
-- **Ollama connection errors**: verify `ollama serve` is running on `localhost:11434` and the model has been pulled.
-- **Slow first query**: the embedding model and FAISS index are cached after first load; subsequent queries are faster.
-- **PDF export**: not built-in. Use your browser's "Print to PDF" on the HTML download if needed.
-
-## Development notes
-- Streamlit caches the FAISS index, NPZ data, and embedding model.
-- Context is capped at ~8000 characters to keep prompts concise.
-- All outputs and UI text are English-only for demo consistency.
+- This demo runs **locally only** and expects Ollama on `http://localhost:11434`.
+- If the FAISS index is missing, the app will stop with a clear error.
