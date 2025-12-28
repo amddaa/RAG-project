@@ -1,0 +1,35 @@
+{
+  "template_id": "grant_summary_request",
+  "title": "Grant Summary Request",
+  "required_fields": [
+    "requested_amount_usd",
+    "summary_1_2_sentences",
+    "detailed_summary_usage_only",
+    "budget_items"
+  ],
+  "fields": {
+    "requested_amount_usd": {
+      "type": "number",
+      "question": "What is the requested dollar amount (numbers only)?"
+    },
+    "summary_1_2_sentences": {
+      "type": "string",
+      "question": "Provide a 1–2 sentence summary of how funds will be used."
+    },
+    "detailed_summary_usage_only": {
+      "type": "string",
+      "question": "Provide a detailed description of HOW funds will be used (DO NOT explain the organization)."
+    },
+    "budget_items": {
+      "type": "list",
+      "question": "List budget items with amounts. Provide 3–8 line items (item name + amount)."
+    }
+  },
+  "constraints": {
+    "summary_max_sentences": 2,
+    "detailed_max_chars": 1200,
+    "budget_item_count_min": 3,
+    "budget_item_count_max": 8,
+    "do_not_explain_organization": true
+  }
+}

@@ -70,6 +70,10 @@
       .box p:last-child {
         margin-bottom: 0;
       }
+      .budget-list {
+        margin: 0.75rem 0 0;
+        padding-left: 1.2rem;
+      }
       footer {
         margin-top: 1.5rem;
         font-size: 0.85rem;
@@ -92,18 +96,26 @@
 
     <div class="field">
       <div class="label">Amount of Request (Dollar Amount Only)</div>
-      <div class="box">{{ amount | default("$", true) }}</div>
+      <div class="box">${{ requested_amount_usd }}</div>
     </div>
 
     <div class="field">
       <div class="label">Summary of Grant Request (One or two sentences explaining how the Amount of Request is to be used)</div>
-      <div class="box">{{ summary | default("", true) }}</div>
+      <div class="box">{{ summary_1_2_sentences }}</div>
     </div>
 
     <div class="field">
       <div class="label">Detailed Summary of Grant Request (USAGE of ONLY the Grant Request — DO NOT Explain the Organization)</div>
       <div class="box large">
-        {{ body | safe }}
+        <p>{{ detailed_summary_usage_only }}</p>
+        {% if budget_items %}
+          <p><strong>Budget items:</strong></p>
+          <ul class="budget-list">
+            {% for item in budget_items %}
+              <li>{{ item.item }} — ${{ item.amount_usd }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
       </div>
     </div>
 
