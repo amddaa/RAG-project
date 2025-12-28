@@ -29,6 +29,13 @@ def load_retriever() -> Retriever:
     return _loader()
 
 
+def rerun_app() -> None:
+    if hasattr(st, "rerun"):
+        st.rerun()
+    else:
+        st.experimental_rerun()
+
+
 def build_context(chunks: list[dict], max_chars: int = 8000) -> str:
     gathered: list[str] = []
     total = 0
@@ -125,7 +132,7 @@ def main() -> None:
     if st.sidebar.button("Reset wizard"):
         st.session_state.form_data = {}
         st.session_state.topic = ""
-        st.experimental_rerun()
+        rerun_app()
 
     st.session_state.topic = st.text_input(
         "Project idea/topic (optional)", value=st.session_state.topic
@@ -168,7 +175,7 @@ def main() -> None:
                 form_data[field_name] = cleaned
 
             st.session_state.form_data = form_data
-            st.experimental_rerun()
+            rerun_app()
 
         st.info(f"Remaining required fields: {len(missing_fields)}")
         return
@@ -186,11 +193,11 @@ def main() -> None:
         if st.button("Fix budget items"):
             form_data.pop("budget_items", None)
             st.session_state.form_data = form_data
-            st.experimental_rerun()
+            rerun_app()
         if st.button("Fix requested amount"):
             form_data.pop("requested_amount_usd", None)
             st.session_state.form_data = form_data
-            st.experimental_rerun()
+            rerun_app()
         return
 
     with st.expander("Collected inputs", expanded=False):
