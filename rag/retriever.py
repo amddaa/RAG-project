@@ -116,6 +116,7 @@ class Retriever:
                     "rank": rank,
                     "index": int(idx),
                     "distance": float(dist),
+                    "score": float(dist),  # For UI compatibility
                     "text": text,
                     "source": source,
                 }

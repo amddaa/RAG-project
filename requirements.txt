@@ -1,5 +1,37 @@
-streamlit==1.40.1
-faiss-cpu==1.9.0.post1
-sentence-transformers==3.2.1
-requests==2.32.3
-jinja2==3.1.4
+# RAG Grant Proposal System - Dependencies
+
+# Core LangChain/LangGraph
+langchain
+langchain-core
+langgraph
+
+# Data validation
+pydantic
+
+# PDF generation
+reportlab
+pypdf
+
+# Web UI
+streamlit
+
+# Vector search (RAG)
+faiss-cpu
+sentence-transformers
+
+# Data processing
+numpy
+
+# HTTP client
+requests
+
+# Google AI Studio (Gemini) - Primary LLM
+google-generativeai
+
+# Environment configuration
+python-dotenv
+
+# TensorFlow (required by sentence-transformers)
+tf-keras
+
+python-dotenv

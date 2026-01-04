@@ -59,7 +59,7 @@ Zostaw to okno otwarte.
 # 8 Pobierz model
 
 W DRUGIM oknie PowerShell:
-ollama pull llama3.1:8b
+ollama pull llama3.2:1b
 
 # 9 Uruchom aplikację
 
